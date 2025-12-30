@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <script src="https://unpkg.com/vue@3"></script>
+  <script src="https://unpkg.com/quagga/dist/quagga.min.js"></script>
+</head>
+<body>
+
+<div id="app">
+  <button @click="startScan">Scan Barcode</button>
+  <p>Barcode: {{ barcode }}</p>
+  <p>Status: {{ status }}</p>
+  <p v-if="product">Product: {{ product.name }} - ₱{{ product.price }}</p>
+  <div id="scanner"></div>
+</div>
+
+<script>
+Vue.createApp({
+  data() {
+    return {
+      barcode: "",
+      product: null,
+      status: "idle"
+    }
+  },
+  methods: {
+    startScan() {
+      this.status = "starting camera";
+
+      Quagga.init({
+        inputStream: {
+          name: "Live",
+          type: "LiveStream",
+          target: document.querySelector("#scanner"),
+          constraints: {
+            facingMode: "environment",
+            width: { min: 640 },
+            height: { min: 480 }
+          }
+        },
+        locator: {
+          patchSize: "large",
+          halfSample: false
+        },
+        numOfWorkers: 1,
+        decoder: {
+          readers: [
+            "ean_reader",
+            "ean_8_reader",
+            "code_128_reader"
+          ]
+        },
+        locate: true
+      }, err => {
+        if (err) {
+          console.error("INIT ERROR:", err);
+          this.status = "init error";
+          return;
+        }
+        this.status = "camera running";
+        Quagga.start();
+      });
+
+      Quagga.onProcessed(result => {
+        console.log("processing frame");
+      });
+
+      Quagga.onDetected(result => {
+        console.log("DETECTED:", result);
+        this.barcode = result.codeResult.code;
+        this.status = "detected";
+        fetch("/product/" + this.barcode)
+            .then(r => r.json())
+            .then(data => {
+                if (data.found === false) {
+                this.product = null;
+                this.status = "not found";
+                } else {
+                this.product = data;
+                this.status = "loaded";
+                }
+            });
+        Quagga.stop();
+      });
+    }
+  }
+}).mount("#app");
+</script>
+
+
+</body>
+</html>
